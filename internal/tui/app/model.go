@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/MiguelFPP/tui-port/internal/config"
 	"github.com/MiguelFPP/tui-port/internal/domain"
@@ -54,7 +55,7 @@ const (
 )
 
 // tabLabels are the rendered labels, shared by the tab row and its hit-testing.
-var tabLabels = [tabCount]string{ListenTab: " Listen ", ConnectedTab: " Conectadas ", AllTab: " Todas "}
+var tabLabels = [tabCount]string{ListenTab: " 1 Listen ", ConnectedTab: " 2 Conectadas ", AllTab: " 3 Todas "}
 
 func (t Tab) String() string {
 	if t >= tabCount {
@@ -90,6 +91,7 @@ type Deps struct {
 	Config  config.Config
 	Monitor ports.MonitorService
 	Keys    keymap.Registry
+	Version string
 
 	// SaveSplit persists the table width and the collapsed inspector; nil means
 	// the layout is not persisted.
@@ -98,10 +100,11 @@ type Deps struct {
 
 // Model is the root model: it owns the tabs, the layout, the focus and the toasts.
 type Model struct {
-	cfg    config.Config
-	keys   keymap.Registry
-	table  porttable.Model
-	detail inspector.Model
+	cfg     config.Config
+	keys    keymap.Registry
+	version string
+	table   porttable.Model
+	detail  inspector.Model
 
 	tab   Tab
 	focus Focus
@@ -152,6 +155,7 @@ func New(deps Deps) Model {
 	m := Model{
 		cfg:                deps.Config,
 		keys:               keys,
+		version:            deps.Version,
 		table:              porttable.New(porttable.Deps{Monitor: deps.Monitor, Keys: keys}),
 		detail:             inspector.New(keys),
 		tab:                ListenTab,
@@ -231,6 +235,9 @@ func (m Model) View() tea.View {
 	view := tea.NewView(m.render())
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeCellMotion
+	theme := styles.CurrentTheme()
+	view.BackgroundColor = lipgloss.Color(theme.Canvas)
+	view.ForegroundColor = lipgloss.Color(theme.Foreground)
 
 	return view
 }
@@ -416,7 +423,7 @@ func (m *Model) handleMotion(msg tea.MouseMotionMsg) tea.Cmd {
 	}
 
 	width, _ := m.canvas()
-	next := clamp(msg.X+1, minTable, max(width-minInspector, minTable))
+	next := clamp(msg.X+1, minTable, max(width-minInspector-1, minTable))
 	if next == m.tableWidthNow(width) {
 		return nil
 	}
@@ -569,7 +576,7 @@ func (m *Model) resizeSplit(delta int) tea.Cmd {
 
 	width, _ := m.canvas()
 	current := m.tableWidthNow(width)
-	next := clamp(current+delta, minTable, max(width-minInspector, minTable))
+	next := clamp(current+delta, minTable, max(width-minInspector-1, minTable))
 	if next == current {
 		return nil
 	}
@@ -587,12 +594,17 @@ func (m *Model) resizeSplit(delta int) tea.Cmd {
 	return func() tea.Msg { return layoutSavedMsg{err: save(persisted, collapsed)} }
 }
 
-// canSplit reports whether the layout shows a draggable splitter.
+// canSplit reports whether the layout shows the draggable divider and leaves the
+// inspector its minimum content width.
 func (m Model) canSplit() bool {
+	if m.inspectorCollapsed {
+		return false
+	}
+
 	width, _ := m.canvas()
 	tableW := m.tableWidthNow(width)
 
-	return !m.inspectorCollapsed && tableW > 0 && width > tableW
+	return tableW > 0 && tableW < width && width-tableW-1 >= minInspector
 }
 
 // tableWidthNow returns the outer width of the table, or the full width while the pane is collapsed.

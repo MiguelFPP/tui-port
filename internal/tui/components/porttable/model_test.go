@@ -832,10 +832,39 @@ func TestViewPadsEveryRowToTheWidth(t *testing.T) {
 	}
 
 	header := plain(lines[1])
-	if !strings.HasPrefix(header, "PROTO") {
-		t.Errorf("column header = %q, want the protocol column first", header)
+	if !strings.HasPrefix(strings.TrimPrefix(header, gutter), "PROTO") {
+		t.Errorf("column header = %q, want the protocol column first after the gutter", header)
 	}
 	if !strings.HasSuffix(strings.TrimRight(header, " "), "RSS") {
 		t.Errorf("column header = %q, want the RSS column last", header)
+	}
+}
+
+func TestSelectedRowUsesTheGutterAndNoReverseVideo(t *testing.T) {
+	m := loadedModel(t, newFakeMonitor(sampleSnapshot()))
+	view := m.View()
+
+	selected := ""
+	count := 0
+	for _, line := range strings.Split(view, "\n") {
+		if !strings.Contains(line, selectionMarker) {
+			continue
+		}
+
+		selected = line
+		count++
+	}
+
+	if count != 1 {
+		t.Fatalf("rows with the selection marker = %d, want 1", count)
+	}
+	if !strings.HasPrefix(plain(selected), selectionMarker+" ") {
+		t.Errorf("selected row = %q, want the marker plus its separation cell first", plain(selected))
+	}
+	if !strings.HasPrefix(plain(m.rows[1].text), "tcp") {
+		t.Fatalf("fixture row = %q, want a protocol first", m.rows[1].text)
+	}
+	if strings.Contains(view, "\x1b[7m") {
+		t.Error("the selection must not use reverse video")
 	}
 }

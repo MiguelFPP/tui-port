@@ -9,13 +9,12 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/MiguelFPP/tui-port/internal/domain"
-	"github.com/MiguelFPP/tui-port/internal/tui/keymap"
 	"github.com/MiguelFPP/tui-port/internal/tui/styles"
 	"github.com/MiguelFPP/tui-port/internal/tui/textsafe"
 )
 
 const (
-	// titleText names the pane; the root draws the frame around it.
+	// titleText names the pane; the root draws the divider beside it.
 	titleText = "detalle · socket"
 
 	// placeholderText is the empty state of the pane.
@@ -37,8 +36,8 @@ const (
 	cmdlineLabel = "  cmdline: "
 )
 
-// View renders exactly height rows: the title, the scrollable detail and the
-// hints of the pane.
+// View renders exactly height rows: the panel header, the scrollable detail and
+// the hints of the pane.
 func (m Model) View() string {
 	if m.height <= 0 {
 		return ""
@@ -57,9 +56,28 @@ func (m Model) View() string {
 	return strings.Join(lines, "\n")
 }
 
-// titleLine names the pane; a narrow pane clips it instead of overflowing.
+// titleLine names the pane on the left and the selected pid on the right; a
+// narrow pane clips it instead of overflowing.
 func (m Model) titleLine() string {
-	return styles.TitlePlain.Render(clipCells(titleText, m.width))
+	row := styles.SectionTitle.Render(clipCells(titleText, m.width))
+
+	meta := m.metaLabel()
+	gap := m.width - cellWidth(row) - cellWidth(meta)
+	if gap < 1 {
+		return padLine(row, m.width)
+	}
+
+	return row + strings.Repeat(" ", gap) + styles.PanelMeta.Render(meta)
+}
+
+// metaLabel is the right side of the panel header: the pid of the owner or the
+// neutral socket marker.
+func (m Model) metaLabel() string {
+	if m.ok && m.attributed() {
+		return "pid " + strconv.Itoa(m.process.PID)
+	}
+
+	return "socket"
 }
 
 // bodyLines is the viewport area: the rendered content or the empty-state placeholder.
@@ -87,24 +105,53 @@ func (m Model) placeholderLines(height int) []string {
 	return lines
 }
 
-// footerLine lists the keys that scroll the pane and how far it is scrolled.
+// footerLine lists the keys that scroll the pane and, right-aligned, how far it
+// is scrolled. The percentage is the first thing to go when the row is narrow.
 func (m Model) footerLine() string {
-	return styles.MetaPlain.Render(clipCells(m.footerText(), m.width))
+	left := m.footerText()
+	right := m.footerPercent()
+
+	if right == "" {
+		return styles.FooterMeta.Render(padLine(m.clipFooter(left), m.width))
+	}
+
+	if cellWidth(left)+1+cellWidth(right) <= m.width {
+		gap := m.width - cellWidth(left) - cellWidth(right)
+
+		return styles.FooterMeta.Render(padLine(left+strings.Repeat(" ", gap)+right, m.width))
+	}
+
+	return styles.FooterMeta.Render(padLine(m.clipFooter(left), m.width))
 }
 
-// footerText composes the hints of the inspector scope and the scroll position.
+// footerText composes the hints of the inspector scope.
 func (m Model) footerText() string {
-	parts := []string{
-		m.keys.Label(keymap.ActionInspectorUp) + ", " + m.keys.Label(keymap.ActionInspectorDown) + ": desplazar",
-		m.keys.Label(keymap.ActionInspectorPageUp) + "/" + m.keys.Label(keymap.ActionInspectorPageDown) + ": página",
+	return "↑↓ mover" + columnSeparator + "pgup/pgdn página"
+}
+
+// footerPercent is the scroll position; a pane without a selection has nothing
+// to scroll, so the percentage would lie.
+func (m Model) footerPercent() string {
+	if !m.ok {
+		return ""
 	}
 
-	// A pane without a selection has nothing to scroll, so the percentage would lie.
-	if m.ok {
-		parts = append(parts, fmt.Sprintf("%.0f%%", m.viewport.ScrollPercent()*100))
+	return fmt.Sprintf("%.0f%%", m.viewport.ScrollPercent()*100)
+}
+
+// clipFooter shortens a footer to the pane width at a word boundary, so a hint
+// is never cut in the middle.
+func (m Model) clipFooter(text string) string {
+	if cellWidth(text) <= m.width {
+		return text
 	}
 
-	return strings.Join(parts, columnSeparator)
+	cut := clipCells(text, max(m.width-1, 0))
+	if index := strings.LastIndex(cut, " "); index > 0 {
+		cut = cut[:index]
+	}
+
+	return strings.TrimRight(cut, " ") + "…"
 }
 
 // contentLines renders the scrollable body: the socket, the owning process and
@@ -134,27 +181,29 @@ func (m Model) contentLines() []string {
 
 // sectionLine renders one section header.
 func sectionLine(title string, width int) string {
-	return styles.TitlePlain.Render(clipCells(title, width))
+	return styles.SectionTitle.Render(clipCells(title, width))
 }
 
 // socketLines renders the fields of the transport endpoint.
 func (m Model) socketLines(width int) []string {
 	return []string{
-		clipCells(indent+"proto: "+m.socket.Protocol.String(), width),
-		clipCells(indent+"local: "+endpointLabel(m.socket.Local), width),
-		clipCells(indent+"remoto: "+remoteLabel(m.socket), width),
-		clipCells(indent+"estado: "+m.socket.State.String(), width),
-		clipCells(fmt.Sprintf("%suid: %d · inode: %d", indent, m.socket.UID, m.socket.Inode), width),
+		styledField(indent+"proto: ", m.socket.Protocol.String(), width),
+		styledField(indent+"local: ", endpointLabel(m.socket.Local), width),
+		styledField(indent+"remoto: ", remoteLabel(m.socket), width),
+		styledField(indent+"estado: ", m.socket.State.String(), width),
+		styledField(indent+"uid: ", fmt.Sprintf("%d · inode: %d", m.socket.UID, m.socket.Inode), width),
 	}
 }
 
 // processLines renders the owner of the socket and its command line.
 func (m Model) processLines(width int) []string {
 	lines := []string{
-		clipCells(indent+"nombre: "+processLabel(m.process), width),
-		clipCells(fmt.Sprintf("%susuario: %s · ppid: %d", indent, valueOrDash(m.process.User), m.process.PPID), width),
-		clipCells(fmt.Sprintf("%srss: %s · hilos: %d", indent, humanBytes(m.process.RSS), m.process.Threads), width),
-		clipCells(indent+"inicio: "+startedLabel(m.process.StartedAt, time.Now()), width),
+		styledField(indent+"nombre: ", processLabel(m.process), width),
+		styledField(indent+"usuario: ",
+			fmt.Sprintf("%s · ppid: %d", valueOrDash(m.process.User), m.process.PPID), width),
+		styledField(indent+"rss: ",
+			fmt.Sprintf("%s · hilos: %d", humanBytes(m.process.RSS), m.process.Threads), width),
+		styledField(indent+"inicio: ", startedLabel(m.process.StartedAt, time.Now()), width),
 	}
 
 	return append(lines, cmdlineLines(m.process.Cmdline, width)...)
@@ -163,18 +212,20 @@ func (m Model) processLines(width int) []string {
 // unattributedLines explains why a socket has no owner and how to resolve it.
 func (m Model) unattributedLines(width int) []string {
 	return []string{
-		clipCells(indent+"sin proceso identificable", width),
-		clipCells(fmt.Sprintf("%suid %d · ejecuta como root para ver todos los procesos", indent, m.socket.UID), width),
+		styles.Meta.Render(clipCells(indent+"sin proceso identificable", width)),
+		styledField(indent+"uid ",
+			fmt.Sprintf("%d · ejecuta como root para ver todos los procesos", m.socket.UID), width),
 	}
 }
 
-// portLines lists every port of the process, with the selected socket marked.
+// portLines lists every port of the process, with the selected socket marked in
+// the accent token.
 func (m Model) portLines(siblings []domain.Socket, width int) []string {
 	lines := make([]string, 0, len(siblings)+1)
 	lines = append(lines, sectionLine(fmt.Sprintf("puertos del proceso (%d)", len(siblings)), width))
 
 	if len(siblings) == 0 {
-		return append(lines, clipCells(indent+"sin puertos", width))
+		return append(lines, styles.Meta.Render(clipCells(indent+"sin puertos", width)))
 	}
 
 	selected := m.socket.ID()
@@ -184,11 +235,28 @@ func (m Model) portLines(siblings []domain.Socket, width int) []string {
 			glyph = marker
 		}
 
-		row := indent + glyph + " " + sibling.Protocol.String() + " " + sibling.Local.String() + " " + sibling.State.String()
-		lines = append(lines, clipCells(row, width))
+		row := clipCells(indent+glyph+" "+sibling.Protocol.String()+" "+
+			sibling.Local.String()+" "+sibling.State.String(), width)
+		head, tail := splitCells(row, cellWidth(indent+glyph))
+		if glyph == marker {
+			lines = append(lines, styles.SectionTitle.Render(head)+styles.Text.Render(tail))
+
+			continue
+		}
+
+		lines = append(lines, styles.Text.Render(row))
 	}
 
 	return lines
+}
+
+// styledField renders one indented field: the muted label and the foreground
+// value, clipped together to the width of the pane.
+func styledField(label, value string, width int) string {
+	plain := clipCells(label+value, width)
+	head, tail := splitCells(plain, min(cellWidth(label), cellWidth(plain)))
+
+	return styles.Meta.Render(head) + styles.Text.Render(tail)
 }
 
 // processLabel names the process and appends its pid when the name is known.
@@ -297,30 +365,41 @@ func cmdlineLines(cmdline string, width int) []string {
 
 	text := sanitizeCmdline(cmdline)
 	if text == "" {
-		return []string{clipCells(cmdlineLabel+"-", width)}
+		return []string{styledField(cmdlineLabel, "-", width)}
 	}
 
 	pad := strings.Repeat(" ", len(cmdlineLabel))
 	chunks := wrapWords(text, max(width-len(cmdlineLabel), 1))
 
 	total := min(len(chunks), maxCmdlineLines)
-	lines := make([]string, 0, total)
+	plain := make([]string, 0, total)
 	for index := 0; index < total; index++ {
 		prefix := pad
 		if index == 0 {
 			prefix = cmdlineLabel
 		}
 
-		lines = append(lines, clipCells(prefix+chunks[index], width))
+		plain = append(plain, clipCells(prefix+chunks[index], width))
 	}
 
 	if len(chunks) > total {
-		last := len(lines) - 1
-		if cellWidth(lines[last]) < width {
-			lines[last] += "…"
+		last := len(plain) - 1
+		if cellWidth(plain[last]) < width {
+			plain[last] += "…"
 		} else {
-			lines[last] = markCut(lines[last], width)
+			plain[last] = markCut(plain[last], width)
 		}
+	}
+
+	lines := make([]string, 0, len(plain))
+	for index, row := range plain {
+		label := pad
+		if index == 0 {
+			label = cmdlineLabel
+		}
+
+		head, tail := splitCells(row, min(cellWidth(label), cellWidth(row)))
+		lines = append(lines, styles.Meta.Render(head)+styles.Text.Render(tail))
 	}
 
 	return lines

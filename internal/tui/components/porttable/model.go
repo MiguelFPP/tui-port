@@ -20,6 +20,7 @@ import (
 	"github.com/MiguelFPP/tui-port/internal/domain"
 	"github.com/MiguelFPP/tui-port/internal/ports"
 	"github.com/MiguelFPP/tui-port/internal/tui/keymap"
+	"github.com/MiguelFPP/tui-port/internal/tui/styles"
 	"github.com/MiguelFPP/tui-port/internal/tui/textsafe"
 )
 
@@ -27,9 +28,18 @@ const (
 	defaultWidth  = 80
 	defaultHeight = 20
 
-	headerRows = 2 // the title row and the column headers
+	headerRows = 2 // the panel title row and the column headers
 	footerRows = 1
 	minRows    = 1
+
+	// panelTitle names the table in its own section header.
+	panelTitle = "puertos"
+
+	// gutterWidth is the selection marker column plus its separation cell.
+	gutterWidth = 2
+
+	// selectionMarker fills the gutter of the selected row.
+	selectionMarker = "▏"
 
 	// defaultInterval is the polling period of the monitor.
 	defaultInterval = time.Second
@@ -63,6 +73,7 @@ const (
 	columnSeparator = " · "
 
 	filterPrompt      = "/ "
+	filterLabel       = "filtro: "
 	filterPlaceholder = "filtro: puerto, proceso, pid"
 	filterCharLimit   = 64
 
@@ -253,9 +264,16 @@ func New(deps Deps) Model {
 
 	// A static cursor keeps the line free of blink timers: the table redraws on
 	// every keystroke, so a blinking cursor would only add noise.
-	styles := input.Styles()
-	styles.Cursor.Blink = false
-	input.SetStyles(styles)
+	inputStyles := input.Styles()
+	inputStyles.Cursor.Blink = false
+	inputStyles.Cursor.Color = styles.DividerFocus.GetForeground()
+	inputStyles.Focused.Prompt = styles.Meta
+	inputStyles.Focused.Text = styles.Text
+	inputStyles.Focused.Placeholder = styles.Placeholder
+	inputStyles.Blurred.Prompt = styles.Meta
+	inputStyles.Blurred.Text = styles.Text
+	inputStyles.Blurred.Placeholder = styles.Placeholder
+	input.SetStyles(inputStyles)
 
 	m := Model{
 		monitor:   deps.Monitor,
@@ -351,7 +369,7 @@ func (m *Model) rebuildRows() {
 
 	m.sortRows(rows)
 
-	columns := layoutFor(rows, m.width)
+	columns := layoutFor(rows, max(m.width-gutterWidth, 0))
 	m.header = columns.header()
 
 	for index := range rows {

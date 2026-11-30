@@ -107,7 +107,7 @@ func run() error {
 		monitor = service
 	}
 
-	deps := app.Deps{Config: cfg, Monitor: monitor, Keys: keys}
+	deps := app.Deps{Config: cfg, Monitor: monitor, Keys: keys, Version: version}
 	if cfg.SavePath != "" {
 		deps.SaveSplit = func(width int, collapsed bool) error {
 			return config.SaveSplit(cfg.SavePath, width, collapsed)
