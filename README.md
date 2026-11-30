@@ -5,10 +5,12 @@ los puertos ocupados, el proceso que los posee, su memoria residente y permite
 terminarlo con una tecla. El estilo es el de `htop`, pero la unidad de trabajo no
 es el proceso sino el socket.
 
-Estado actual: **v0.1.1**. Release de seguridad: tabla de puertos, detalle del
-socket y del proceso, pestañas, orden y filtro, señales con guardas e identidad
-verificada, saneamiento de la salida, temas y configuración JSON, adaptador
-Linux sobre `/proc` y stub para el resto de sistemas.
+Estado actual: **v0.2.0**. Rediseño visual Tokyo Night: chrome de tres filas,
+paneles planos con divisor de una celda, pestañas numeradas, status bar, toast
+flotante y paleta semántica completa en los cuatro temas. Incluye tabla de
+puertos, detalle del socket y del proceso, orden y filtro, señales con guardas e
+identidad verificada, saneamiento de la salida y configuración JSON, con
+adaptador Linux sobre `/proc` y stub para el resto de sistemas.
 
 ## Por qué
 
@@ -188,7 +190,7 @@ Opciones de `install.sh`:
 ```bash
 # Versión concreta y directorio propio
 curl -fsSL https://raw.githubusercontent.com/MiguelFPP/tui-port/main/scripts/install.sh \
-  | sh -s -- --version v0.1.1 --dir "$HOME/bin"
+  | sh -s -- --version v0.2.0 --dir "$HOME/bin"
 
 # Sin verificar el checksum (no recomendado)
 curl -fsSL https://raw.githubusercontent.com/MiguelFPP/tui-port/main/scripts/install.sh \
@@ -202,7 +204,7 @@ curl -fsSL https://raw.githubusercontent.com/MiguelFPP/tui-port/main/scripts/ins
 | `--no-verify` | Omite la verificación del SHA-256 |
 | `-h`, `--help` | Muestra la ayuda |
 
-Opciones de `install.ps1`: `-Version v0.1.1`, `-Dir C:\Tools\tui-port`,
+Opciones de `install.ps1`: `-Version v0.2.0`, `-Dir C:\Tools\tui-port`,
 `-NoVerify` y `-Help`.
 
 - `install.sh` es POSIX `sh` y necesita `curl` o `wget`, más `tar`. Rechaza
@@ -238,7 +240,7 @@ se descargan desde la página de
 **incluye la versión**:
 
 ```bash
-version=0.1.1
+version=0.2.0
 base="https://github.com/MiguelFPP/tui-port/releases/download/v${version}"
 
 curl -fLO "${base}/tui-port_${version}_linux_amd64.tar.gz"
@@ -262,7 +264,7 @@ Cada archivo publicado incluye además `LICENSE`, `README.md`, `CHANGELOG.md`,
 go install github.com/MiguelFPP/tui-port/cmd/tui-port@latest
 ```
 
-Necesita Go 1.27.4 o superior. El binario resultante informa `tui-port 0.1.1`
+Necesita Go 1.27.4 o superior. El binario resultante informa `tui-port 0.2.0`
 sin commit, porque `go install` no inyecta ldflags.
 
 ### Con la cadena de Docker
@@ -289,12 +291,12 @@ cd tui-port
 go build -trimpath -o tui-port ./cmd/tui-port
 ```
 
-Con `go build` sin ldflags, `--version` informa `tui-port 0.1.1`. Para inyectar
+Con `go build` sin ldflags, `--version` informa `tui-port 0.2.0`. Para inyectar
 la versión y el commit como hace GoReleaser:
 
 ```bash
 go build -trimpath \
-  -ldflags "-s -w -X main.version=0.1.1 -X main.commit=$(git rev-parse --short HEAD)" \
+  -ldflags "-s -w -X main.version=0.2.0 -X main.commit=$(git rev-parse --short HEAD)" \
   -o tui-port ./cmd/tui-port
 ```
 
@@ -320,7 +322,7 @@ o `t` sobre el proceso que se quiera cerrar.
 
 | Flag | Default | Descripción |
 | :--- | :--- | :--- |
-| `--version` | — | Imprime `tui-port 0.1.1` (en releases añade el commit) y sale con código 0 |
+| `--version` | — | Imprime `tui-port 0.2.0` (en releases añade el commit) y sale con código 0 |
 | `--list-themes` | — | Lista los temas y marca el default; no lee el archivo de configuración |
 | `--list-keys` | — | Lista acción, scope, teclas efectivas y si son configurables o fijas (TSV) |
 | `--config FILE` | `$XDG_CONFIG_HOME/tui-port/config.json` | Archivo JSON; si se indica explícitamente debe existir |
@@ -568,8 +570,8 @@ El release lo dispara un tag `v*`:
 
 ```bash
 # el usuario crea el tag; .github/workflows/release.yml publica
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 `.github/workflows/release.yml` instala Go 1.27.4 desde `go.mod` y ejecuta
