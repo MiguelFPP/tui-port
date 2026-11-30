@@ -5,10 +5,12 @@ los puertos ocupados, el proceso que los posee, su memoria residente y permite
 terminarlo con una tecla. El estilo es el de `htop`, pero la unidad de trabajo no
 es el proceso sino el socket.
 
-Estado actual: **v0.1.1**. Release de seguridad: tabla de puertos, detalle del
-socket y del proceso, pestañas, orden y filtro, señales con guardas e identidad
-verificada, saneamiento de la salida, temas y configuración JSON, adaptador
-Linux sobre `/proc` y stub para el resto de sistemas.
+Estado actual: **v0.2.0**. Rediseño visual Tokyo Night: chrome de tres filas,
+paneles planos con divisor de una celda, pestañas numeradas, status bar, toast
+flotante y paleta semántica completa en los cuatro temas. Incluye tabla de
+puertos, detalle del socket y del proceso, orden y filtro, señales con guardas e
+identidad verificada, saneamiento de la salida y configuración JSON, con
+adaptador Linux sobre `/proc` y stub para el resto de sistemas.
 
 ## Por qué
 
@@ -21,11 +23,15 @@ proceso). Desde ahí, `x` o `t` cierran el proceso.
 
 ## Features
 
+- **Chrome de tres filas:** title bar centrado con la versión, pestañas numeradas
+  y status bar con totales, foco y atajos. Los paneles no dibujan marcos: se
+  separan con un divisor de una celda y la selección ocupa la fila completa con
+  el marcador `▏`.
 - **Tabla de puertos:** una fila por socket con `PROTO`, `ENDPOINT`, `ESTADO`,
   `PROCESO` y `RSS`. El endpoint usa `*` para el comodín y corchetes para IPv6;
   cuando no cabe, se recorta por la izquierda para no perder el puerto.
-- **Pestañas:** `Listen`, `Conectadas` y `Todas` filtran el mismo snapshot por
-  actividad (`listen`, con peer, o todo), sin volver a leer `/proc`.
+- **Pestañas:** `1 Listen`, `2 Conectadas` y `3 Todas` filtran el mismo snapshot
+  por actividad (`listen`, con peer, o todo), sin volver a leer `/proc`.
 - **Orden con `s`:** ciclo `puerto` → `rss` → `proceso` → `pid`, con
   desempates estables por puerto, protocolo e inode.
 - **Filtro en vivo con `/`:** busca por puerto, proceso, pid, protocolo,
@@ -46,7 +52,11 @@ proceso). Desde ahí, `x` o `t` cierran el proceso.
   clicables, rueda sobre el panel bajo el cursor y arrastre del borde compartido
   para repartir el ancho.
 - **Cuatro temas:** Tokyo Night (default), Catppuccin Mocha, Dracula y Gruvbox
-  Dark, aplicados a chrome, estados y avisos.
+  Dark. Cada tema define canvas, header, selección, divisor, modal, foreground,
+  muted, accent, verde y rojo, así que chrome, paneles, estados y avisos cambian
+  juntos.
+- **Avisos flotantes:** los errores y confirmaciones aparecen como toast en la
+  esquina inferior derecha, sin desplazar el layout.
 - **Configuración JSON:** tema, ancho de la tabla, detalle minimizado y
   overrides de teclas, con `--print-config` e `--init-config`.
 - **Refresco de 1 s:** ticker permanente con una sola lectura en vuelo; una
@@ -180,7 +190,7 @@ Opciones de `install.sh`:
 ```bash
 # Versión concreta y directorio propio
 curl -fsSL https://raw.githubusercontent.com/MiguelFPP/tui-port/main/scripts/install.sh \
-  | sh -s -- --version v0.1.1 --dir "$HOME/bin"
+  | sh -s -- --version v0.2.0 --dir "$HOME/bin"
 
 # Sin verificar el checksum (no recomendado)
 curl -fsSL https://raw.githubusercontent.com/MiguelFPP/tui-port/main/scripts/install.sh \
@@ -194,7 +204,7 @@ curl -fsSL https://raw.githubusercontent.com/MiguelFPP/tui-port/main/scripts/ins
 | `--no-verify` | Omite la verificación del SHA-256 |
 | `-h`, `--help` | Muestra la ayuda |
 
-Opciones de `install.ps1`: `-Version v0.1.1`, `-Dir C:\Tools\tui-port`,
+Opciones de `install.ps1`: `-Version v0.2.0`, `-Dir C:\Tools\tui-port`,
 `-NoVerify` y `-Help`.
 
 - `install.sh` es POSIX `sh` y necesita `curl` o `wget`, más `tar`. Rechaza
@@ -230,7 +240,7 @@ se descargan desde la página de
 **incluye la versión**:
 
 ```bash
-version=0.1.1
+version=0.2.0
 base="https://github.com/MiguelFPP/tui-port/releases/download/v${version}"
 
 curl -fLO "${base}/tui-port_${version}_linux_amd64.tar.gz"
@@ -254,7 +264,7 @@ Cada archivo publicado incluye además `LICENSE`, `README.md`, `CHANGELOG.md`,
 go install github.com/MiguelFPP/tui-port/cmd/tui-port@latest
 ```
 
-Necesita Go 1.27.4 o superior. El binario resultante informa `tui-port 0.1.1`
+Necesita Go 1.27.4 o superior. El binario resultante informa `tui-port 0.2.0`
 sin commit, porque `go install` no inyecta ldflags.
 
 ### Con la cadena de Docker
@@ -281,12 +291,12 @@ cd tui-port
 go build -trimpath -o tui-port ./cmd/tui-port
 ```
 
-Con `go build` sin ldflags, `--version` informa `tui-port 0.1.1`. Para inyectar
+Con `go build` sin ldflags, `--version` informa `tui-port 0.2.0`. Para inyectar
 la versión y el commit como hace GoReleaser:
 
 ```bash
 go build -trimpath \
-  -ldflags "-s -w -X main.version=0.1.1 -X main.commit=$(git rev-parse --short HEAD)" \
+  -ldflags "-s -w -X main.version=0.2.0 -X main.commit=$(git rev-parse --short HEAD)" \
   -o tui-port ./cmd/tui-port
 ```
 
@@ -312,7 +322,7 @@ o `t` sobre el proceso que se quiera cerrar.
 
 | Flag | Default | Descripción |
 | :--- | :--- | :--- |
-| `--version` | — | Imprime `tui-port 0.1.1` (en releases añade el commit) y sale con código 0 |
+| `--version` | — | Imprime `tui-port 0.2.0` (en releases añade el commit) y sale con código 0 |
 | `--list-themes` | — | Lista los temas y marca el default; no lee el archivo de configuración |
 | `--list-keys` | — | Lista acción, scope, teclas efectivas y si son configurables o fijas (TSV) |
 | `--config FILE` | `$XDG_CONFIG_HOME/tui-port/config.json` | Archivo JSON; si se indica explícitamente debe existir |
@@ -385,14 +395,16 @@ Sobre el bloque `keys`:
 
 | Acción | Cómo |
 | :--- | :--- |
-| Mover el borde | Arrastrar el borde compartido con el ratón; al soltar se guarda el ancho |
+| Mover el borde | Arrastrar el divisor de una celda con el ratón; al soltar se guarda el ancho |
 | Mover el borde sin ratón | `shift+left` / `shift+right`, dos celdas por pulsación |
 | Minimizar el detalle | `f2` o el botón `[>]` de la fila de pestañas; se guarda el estado |
 | Mostrar el detalle | `f2` o el botón `[<]` |
 
-El ancho de la tabla se acota para que el detalle conserve 24 celdas y la tabla
-40. Con el detalle minimizado la tabla ocupa todo el ancho y el foco vuelve a
-ella. El layout solo se persiste si hay una ruta de configuración resoluble.
+Cada panel tiene su propia cabecera y footer; la tabla y el detalle se separan
+con una celda en blanco, el divisor y otra celda en blanco. El ancho de la tabla
+se acota para que el detalle conserve 24 celdas de contenido y la tabla 40. Con
+el detalle minimizado la tabla ocupa todo el ancho y el foco vuelve a ella. El
+layout solo se persiste si hay una ruta de configuración resoluble.
 
 ### Archivo base
 
@@ -558,8 +570,8 @@ El release lo dispara un tag `v*`:
 
 ```bash
 # el usuario crea el tag; .github/workflows/release.yml publica
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 `.github/workflows/release.yml` instala Go 1.27.4 desde `go.mod` y ejecuta

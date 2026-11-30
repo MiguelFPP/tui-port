@@ -25,6 +25,14 @@ const (
 // startedPattern matches the start row: the timestamp plus the human uptime.
 var startedPattern = regexp.MustCompile(`inicio: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \(\d+[dhm]`)
 
+// ansiPattern matches the SGR sequences lipgloss emits.
+var ansiPattern = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// plainView removes the styling so content assertions read the text underneath.
+func plainView(view string) string {
+	return ansiPattern.ReplaceAllString(view, "")
+}
+
 // testSocket is the selected endpoint: a TCP listener owned by testProcess.
 func testSocket() domain.Socket {
 	return domain.Socket{
@@ -131,6 +139,7 @@ func assertLayout(t *testing.T, view string, width, height int) {
 func TestViewAttributed(t *testing.T) {
 	m := newSelected(t, testWidth, testHeight)
 	view := m.View()
+	plain := plainView(view)
 
 	want := []string{
 		"detalle · socket",
@@ -150,14 +159,14 @@ func TestViewAttributed(t *testing.T) {
 		"100%",
 	}
 	for _, fragment := range want {
-		if !strings.Contains(view, fragment) {
-			t.Fatalf("view does not contain %q:\n%s", fragment, view)
+		if !strings.Contains(plain, fragment) {
+			t.Fatalf("view does not contain %q:\n%s", fragment, plain)
 		}
 	}
 
 	// The start row carries the timestamp and the human uptime of the process.
-	if !startedPattern.MatchString(view) {
-		t.Fatalf("view does not render the start of the process:\n%s", view)
+	if !startedPattern.MatchString(plain) {
+		t.Fatalf("view does not render the start of the process:\n%s", plain)
 	}
 
 	if got := strings.Count(view, "▸"); got != 1 {
@@ -165,11 +174,11 @@ func TestViewAttributed(t *testing.T) {
 	}
 
 	// The ports of the process are sorted by local port.
-	first := strings.Index(view, "*:3000")
-	second := strings.Index(view, "*:5353")
-	third := strings.Index(view, "127.0.0.1:8080")
+	first := strings.Index(plain, "*:3000")
+	second := strings.Index(plain, "*:5353")
+	third := strings.Index(plain, "127.0.0.1:8080")
 	if first < 0 || second < 0 || third < 0 || !(first < second && second < third) {
-		t.Fatalf("ports are not sorted by local port:\n%s", view)
+		t.Fatalf("ports are not sorted by local port:\n%s", plain)
 	}
 
 	assertLayout(t, view, testWidth, testHeight)
@@ -212,12 +221,12 @@ func TestViewUnattributed(t *testing.T) {
 		"sin proceso identificable",
 		"uid 1000 · ejecuta como root para ver todos los procesos",
 	} {
-		if !strings.Contains(view, fragment) {
+		if !strings.Contains(plainView(view), fragment) {
 			t.Fatalf("view does not contain %q:\n%s", fragment, view)
 		}
 	}
 
-	if strings.Contains(view, "puertos del proceso") {
+	if strings.Contains(plainView(view), "puertos del proceso") {
 		t.Fatalf("an unattributed socket must not list ports:\n%s", view)
 	}
 
@@ -403,8 +412,9 @@ func TestCmdlineWrapping(t *testing.T) {
 			t.Fatalf("content line %d is %d cells wide, want at most 40: %q", index, got, line)
 		}
 
-		if strings.HasPrefix(line, cmdlineLabel) || strings.HasPrefix(line, pad) {
-			rows = append(rows, line)
+		plain := plainView(line)
+		if strings.HasPrefix(plain, cmdlineLabel) || strings.HasPrefix(plain, pad) {
+			rows = append(rows, plain)
 		}
 	}
 

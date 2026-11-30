@@ -7,6 +7,16 @@ proyecto usa [Versionado Semántico](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+### Changed
+
+- Rediseño visual Tokyo Night: chrome de tres filas (title bar, pestañas
+  numeradas y status bar), paneles planos sin marcos separados por un divisor
+  de una celda, selección de fila completa con marcador `▏`, toast flotante
+  abajo-derecha y paleta semántica completa en los cuatro temas. Sin cambios de
+  comportamiento ni de atajos.
+
 ## [0.1.1] - 2026-11-20
 
 Release de seguridad. Corrige la inyección de secuencias de control desde
@@ -130,6 +140,7 @@ pestañas, orden, filtro y terminación de procesos con guardas.
   `.github/workflows/release.yml` la publica con GoReleaser cuando se empuja un
   tag `vX.Y.Z`.
 
-[Unreleased]: https://github.com/MiguelFPP/tui-port/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/MiguelFPP/tui-port/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MiguelFPP/tui-port/releases/tag/v0.2.0
 [0.1.1]: https://github.com/MiguelFPP/tui-port/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MiguelFPP/tui-port/releases/tag/v0.1.0
