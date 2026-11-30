@@ -13,17 +13,17 @@ import (
 	"github.com/MiguelFPP/tui-port/internal/tui/textsafe"
 )
 
-// View composes the title, the column header, the filter line when it is
+// View composes the panel header, the column header, the filter line when it is
 // active, the visible rows and the footer. It returns exactly height lines and
-// every line is clipped or padded to width, so the root can frame it.
+// every line is clipped or padded to width, so the root can tile it.
 func (m Model) View() string {
 	if m.height <= 0 {
 		return ""
 	}
 
 	lines := make([]string, 0, m.height)
-	lines = append(lines, styles.Title.Render(m.cell(m.titleText())))
-	lines = append(lines, styles.Header.Render(m.cell(m.header)))
+	lines = append(lines, m.titleLine())
+	lines = append(lines, styles.Header.Render(m.cell(gutter+m.header)))
 
 	if m.filterRows() > 0 {
 		lines = append(lines, m.filterLine())
@@ -35,32 +35,38 @@ func (m Model) View() string {
 		lines = append(lines, m.bodyRows()...)
 	}
 
-	lines = append(lines, styles.Meta.Render(m.cell(m.footerText())))
+	lines = append(lines, m.footerLine())
 
 	return strings.Join(m.fit(lines), "\n")
 }
 
-// cell clips and pads plain text to the width of the panel.
-func (m Model) cell(text string) string {
-	return padRight(truncate(text, m.width), m.width)
-}
+// gutter is the blank first two cells of an unselected row; the selected row
+// carries the marker and its separation cell instead.
+const gutter = "  "
 
-// fit trims or pads the composed lines to the exact height of the panel.
-func (m Model) fit(lines []string) []string {
-	if len(lines) > m.height {
-		return lines[:m.height]
+// titleLine is the panel header: the section title on the left and the scope,
+// the row count and the order on the right.
+func (m Model) titleLine() string {
+	if m.width <= 0 {
+		return ""
 	}
 
-	blank := m.cell("")
-	for len(lines) < m.height {
-		lines = append(lines, blank)
+	left := truncate(panelTitle, m.width)
+	row := styles.SectionTitle.Render(left)
+
+	room := m.width - runeLen(left) - 1
+	if room <= 0 {
+		return padRendered(row, m.width)
 	}
 
-	return lines
+	meta := truncate(m.metaText(), room)
+
+	return padRendered(row, m.width-runeLen(meta)) + styles.PanelMeta.Render(meta)
 }
 
-// titleText is the header: the tab, how many rows it shows and the order.
-func (m Model) titleText() string {
+// metaText is the right side of the panel header: the tab, how many rows it
+// shows and the order.
+func (m Model) metaText() string {
 	return strings.Join([]string{
 		scopeLabel(m.scope),
 		countLabel(len(m.rows)),
@@ -128,12 +134,7 @@ func (m Model) bodyRows() []string {
 
 	end := min(m.offset+height, len(m.rows))
 	for index := m.offset; index < end; index++ {
-		line := m.cell(m.rows[index].text)
-		if index == m.cursor {
-			line = styles.CursorPlain.Render(line)
-		}
-
-		lines = append(lines, line)
+		lines = append(lines, m.rowLine(index))
 	}
 
 	blank := m.cell("")
@@ -144,25 +145,73 @@ func (m Model) bodyRows() []string {
 	return lines
 }
 
+// rowLine renders one row with its selection gutter: the marker takes the first
+// cell and the whole row keeps the selection background, never reverse video.
+func (m Model) rowLine(index int) string {
+	if m.width <= 0 {
+		return ""
+	}
+
+	content := max(m.width-gutterWidth, 0)
+	text := padRight(truncate(m.rows[index].text, content), content)
+
+	if index == m.cursor {
+		return styles.SelectionMarker.Render(selectionMarker) + styles.Selection.Render(" "+text)
+	}
+
+	return gutter + text
+}
+
 // filterLine renders the input while it is being edited and the active filter
 // otherwise; it is the line that cuts one row from the body.
 func (m Model) filterLine() string {
 	if !m.editing {
-		return styles.Meta.Render(m.cell("filtro: " + textsafe.Sanitize(m.filter)))
+		label := filterLabel
+		plain := padRight(truncate(label+textsafe.Sanitize(m.filter), m.width), m.width)
+		cut := min(runeLen(label), runeLen(plain))
+
+		return styles.Meta.Render(string([]rune(plain)[:cut])) + styles.Text.Render(string([]rune(plain)[cut:]))
 	}
 
 	line := m.input.View()
 	if lipgloss.Width(line) > m.width {
-		return styles.Meta.Render(m.cell(filterPrompt + m.filter))
+		return styles.Meta.Render(m.cell(filterPrompt + textsafe.Sanitize(m.filter)))
 	}
 
 	return line + strings.Repeat(" ", max(m.width-lipgloss.Width(line), 0))
 }
 
-// footerText lists the notice of the last action, the active failure and the
-// hints of the panel.
+// footerLine renders the state of the panel on the left and the shortcuts on the
+// right, right-aligned while both fit.
+func (m Model) footerLine() string {
+	return styles.FooterMeta.Render(m.cell(m.footerText()))
+}
+
+// footerText lists the notice of the last action or the active failure on the
+// left and the current shortcuts on the right.
 func (m Model) footerText() string {
-	parts := make([]string, 0, 9)
+	left := m.footerStatus()
+	if left == "" {
+		return m.footerHints(m.width)
+	}
+
+	right := m.footerHints(m.width - runeLen(left) - 1)
+	if right == "" {
+		return left
+	}
+
+	gap := m.width - runeLen(left) - runeLen(right)
+	if gap < 1 {
+		return left
+	}
+
+	return left + strings.Repeat(" ", gap) + right
+}
+
+// footerStatus is the left side of the footer: the action in flight, its result
+// or the active failure.
+func (m Model) footerStatus() string {
+	parts := make([]string, 0, 2)
 
 	switch {
 	case m.writing:
@@ -178,19 +227,69 @@ func (m Model) footerText() string {
 		parts = append(parts, "error: "+describeError(m.err))
 	}
 
+	return strings.Join(parts, columnSeparator)
+}
+
+// footerHints is the right side of the footer: the compact list of the panel
+// keys. Whole hints are dropped from the tail so a word is never cut in half.
+func (m Model) footerHints(available int) string {
+	parts := make([]string, 0, 7)
+
 	if m.editing {
 		parts = append(parts, m.keys.Label(keymap.ActionFilterApply)+"/"+
 			m.keys.Label(keymap.ActionFilterCancel)+": cerrar el filtro")
 	}
 
 	parts = append(parts,
-		m.keys.Label(keymap.ActionPortsUp)+"/"+m.keys.Label(keymap.ActionPortsDown)+": mover",
-		m.keys.Label(keymap.ActionPortsSort)+": orden",
+		"↑↓ mover",
+		m.keys.Label(keymap.ActionPortsSort)+" orden",
 		m.keys.Label(keymap.ActionPortsFilter)+" filtro",
-		m.keys.Label(keymap.ActionPortsKill)+" kill -9",
-		m.keys.Label(keymap.ActionPortsTerm)+" SIGTERM",
+		m.keys.Label(keymap.ActionPortsKill)+" kill",
+		m.keys.Label(keymap.ActionPortsTerm)+" TERM",
 		m.keys.Label(keymap.ActionPortsRefresh)+" refrescar",
 	)
 
-	return strings.Join(parts, columnSeparator)
+	if available <= 0 {
+		return ""
+	}
+
+	joined := strings.Join(parts, columnSeparator)
+	for len(parts) > 1 && runeLen(joined) > available {
+		parts = parts[:len(parts)-1]
+		joined = strings.Join(parts, columnSeparator)
+	}
+
+	if runeLen(joined) > available {
+		return ""
+	}
+
+	return joined
+}
+
+// cell clips and pads plain text to the width of the panel.
+func (m Model) cell(text string) string {
+	return padRight(truncate(text, m.width), m.width)
+}
+
+// fit trims or pads the composed lines to the exact height of the panel.
+func (m Model) fit(lines []string) []string {
+	if len(lines) > m.height {
+		return lines[:m.height]
+	}
+
+	blank := m.cell("")
+	for len(lines) < m.height {
+		lines = append(lines, blank)
+	}
+
+	return lines
+}
+
+// padRendered fills a rendered fragment with spaces up to width cells.
+func padRendered(text string, width int) string {
+	if gap := width - lipgloss.Width(text); gap > 0 {
+		return text + strings.Repeat(" ", gap)
+	}
+
+	return text
 }

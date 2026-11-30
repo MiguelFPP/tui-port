@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -11,6 +13,77 @@ import (
 	"github.com/MiguelFPP/tui-port/internal/domain"
 	"github.com/MiguelFPP/tui-port/internal/tui/keymap"
 )
+
+// ansiEscape matches the SGR sequences lipgloss emits.
+var ansiEscape = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// plainText removes the styling of one rendered line.
+func plainText(line string) string {
+	return ansiEscape.ReplaceAllString(line, "")
+}
+
+// staticMonitor serves a fixed snapshot, so the root renders a populated table
+// without touching the host.
+type staticMonitor struct {
+	snapshot domain.Snapshot
+}
+
+func (s staticMonitor) Snapshot(context.Context) (domain.Snapshot, error) {
+	return s.snapshot, nil
+}
+
+func (s staticMonitor) Kill(context.Context, domain.ProcessRef, domain.Signal) error {
+	return nil
+}
+
+// loadOnce applies the first snapshot of the table without arming its ticker, so
+// a test never waits on the polling period.
+func loadOnce(t *testing.T, m Model) Model {
+	t.Helper()
+
+	batch, ok := m.table.Init()().(tea.BatchMsg)
+	if !ok || len(batch) == 0 {
+		t.Fatal("table.Init() did not return the load batch")
+	}
+
+	return applyMsg(t, m, batch[0]())
+}
+
+// twoPorts is a tiny host with two listening sockets owned by two processes.
+func twoPorts() domain.Snapshot {
+	return domain.Snapshot{
+		Processes: []domain.Process{
+			{PID: 100, Name: "nginx", RSS: 12 * 1024 * 1024, StartTicks: 5},
+			{PID: 200, Name: "node", RSS: 20 * 1024 * 1024, StartTicks: 6},
+		},
+		Sockets: []domain.Socket{
+			{
+				Protocol: domain.ProtocolTCP,
+				Local:    domain.Endpoint{Addr: "0.0.0.0", Port: 80},
+				State:    domain.StateListen,
+				Inode:    1,
+				PID:      100,
+			},
+			{
+				Protocol: domain.ProtocolTCP,
+				Local:    domain.Endpoint{Addr: "127.0.0.1", Port: 3000},
+				State:    domain.StateListen,
+				Inode:    2,
+				PID:      200,
+			},
+		},
+	}
+}
+
+// loadedApp builds the root with the two-port snapshot already applied.
+func loadedApp(t *testing.T) Model {
+	t.Helper()
+
+	deps := testDeps()
+	deps.Monitor = staticMonitor{snapshot: twoPorts()}
+
+	return loadOnce(t, New(deps))
+}
 
 func testDeps() Deps {
 	return Deps{
@@ -161,13 +234,13 @@ func TestTabClick(t *testing.T) {
 	m := New(testDeps())
 	m = update(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
 
-	// The tab row sits at y=1: " Listen " | " Conectadas " | " Todas ".
-	m = update(t, m, click(10, 1))
+	// The tab row sits at y=1: " 1 Listen " │ " 2 Conectadas " │ " 3 Todas ".
+	m = update(t, m, click(15, 1))
 	if m.Tab() != ConnectedTab {
 		t.Errorf("Tab() = %v after clicking the second label", m.Tab())
 	}
 
-	m = update(t, m, click(1, 1))
+	m = update(t, m, click(3, 1))
 	if m.Tab() != ListenTab {
 		t.Errorf("Tab() = %v after clicking the first label", m.Tab())
 	}
@@ -315,8 +388,20 @@ func TestHelpOverlay(t *testing.T) {
 	if !m.HelpVisible() {
 		t.Fatal("? must open the help overlay")
 	}
-	if !strings.Contains(m.View().Content, "tui-port · atajos") {
+
+	content := m.View().Content
+	if !strings.Contains(content, "tui-port · atajos") {
 		t.Error("the help overlay must render its title")
+	}
+
+	lines := strings.Split(content, "\n")
+	if len(lines) != 24 {
+		t.Fatalf("help overlay = %d lines, want the canvas height", len(lines))
+	}
+	for index, line := range lines {
+		if width := lipgloss.Width(line); width > 80 {
+			t.Errorf("help line %d is %d cells wide, want <= 80", index, width)
+		}
 	}
 
 	m = update(t, m, typed('?'))
@@ -449,5 +534,109 @@ func TestCollapsedLayoutUsesFullWidth(t *testing.T) {
 	}
 	if !m.inspectorRect.Empty() {
 		t.Error("a collapsed inspector must leave no clickable rectangle")
+	}
+}
+
+func TestChromeRendering(t *testing.T) {
+	t.Parallel()
+
+	deps := testDeps()
+	deps.Version = "9.9.9"
+	m := New(deps)
+	m = update(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	content := m.View().Content
+	lines := strings.Split(content, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("render = %d lines, want 30", len(lines))
+	}
+
+	title := lines[0]
+	if !strings.Contains(title, "tui-port — monitor de puertos") {
+		t.Errorf("title bar = %q, want the centred name", title)
+	}
+	if !strings.Contains(title, "9.9.9") {
+		t.Errorf("title bar = %q, want the version on the right", title)
+	}
+
+	tabs := lines[1]
+	for _, want := range []string{
+		"1 Listen", "2 Conectadas", "3 Todas", "│", "? ayuda", ", config", "[>]",
+	} {
+		if !strings.Contains(tabs, want) {
+			t.Errorf("tab row = %q, want %q", tabs, want)
+		}
+	}
+
+	status := lines[len(lines)-1]
+	if !strings.Contains(status, "tui-port") || !strings.Contains(status, "puertos: 0") {
+		t.Errorf("status bar = %q, want the module and the totals", status)
+	}
+
+	for _, frame := range []string{"╭", "╰", "╮", "╯"} {
+		if strings.Contains(content, frame) {
+			t.Errorf("the body must be flat, found the frame rune %q", frame)
+		}
+	}
+}
+
+func TestLayoutFitAtHundredColumns(t *testing.T) {
+	t.Parallel()
+
+	m := loadedApp(t)
+	m = update(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	content := m.View().Content
+	lines := strings.Split(content, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("render = %d lines, want 30", len(lines))
+	}
+
+	status := plainText(lines[len(lines)-1])
+	for _, want := range []string{
+		"tui-port", "puertos: 2", "2 listen", "0 conn", "2 procs", "rss", "tab foco",
+	} {
+		if !strings.Contains(status, want) {
+			t.Errorf("status bar = %q, want %q", status, want)
+		}
+	}
+	if strings.Count(status, "foco") != 1 {
+		t.Errorf("status bar = %q, want the focus only on the right", status)
+	}
+
+	header, selected := "", ""
+	for _, line := range lines {
+		plain := plainText(line)
+		if strings.Contains(plain, "PROTO") {
+			header = plain
+		}
+		if strings.Contains(plain, "▏") {
+			selected = plain
+		}
+	}
+	if header == "" || selected == "" {
+		t.Fatalf("render does not contain the table header or the selection marker")
+	}
+
+	if !strings.Contains(header, " │ ") {
+		t.Errorf("table header = %q, want one blank cell on each side of the divider", header)
+	}
+	if !strings.HasPrefix(selected, "▏ ") {
+		t.Errorf("selected row = %q, want the marker plus its separation cell first", selected)
+	}
+}
+
+func TestStatusKeepsTheModuleAtEightyColumns(t *testing.T) {
+	t.Parallel()
+
+	m := loadedApp(t)
+	m = update(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+
+	lines := strings.Split(m.View().Content, "\n")
+	status := plainText(lines[len(lines)-1])
+	for _, want := range []string{"tui-port", "puertos: 2"} {
+		if !strings.Contains(status, want) {
+			t.Errorf("status bar = %q, want %q", status, want)
+		}
 	}
 }

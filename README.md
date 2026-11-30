@@ -21,11 +21,15 @@ proceso). Desde ahí, `x` o `t` cierran el proceso.
 
 ## Features
 
+- **Chrome de tres filas:** title bar centrado con la versión, pestañas numeradas
+  y status bar con totales, foco y atajos. Los paneles no dibujan marcos: se
+  separan con un divisor de una celda y la selección ocupa la fila completa con
+  el marcador `▏`.
 - **Tabla de puertos:** una fila por socket con `PROTO`, `ENDPOINT`, `ESTADO`,
   `PROCESO` y `RSS`. El endpoint usa `*` para el comodín y corchetes para IPv6;
   cuando no cabe, se recorta por la izquierda para no perder el puerto.
-- **Pestañas:** `Listen`, `Conectadas` y `Todas` filtran el mismo snapshot por
-  actividad (`listen`, con peer, o todo), sin volver a leer `/proc`.
+- **Pestañas:** `1 Listen`, `2 Conectadas` y `3 Todas` filtran el mismo snapshot
+  por actividad (`listen`, con peer, o todo), sin volver a leer `/proc`.
 - **Orden con `s`:** ciclo `puerto` → `rss` → `proceso` → `pid`, con
   desempates estables por puerto, protocolo e inode.
 - **Filtro en vivo con `/`:** busca por puerto, proceso, pid, protocolo,
@@ -46,7 +50,11 @@ proceso). Desde ahí, `x` o `t` cierran el proceso.
   clicables, rueda sobre el panel bajo el cursor y arrastre del borde compartido
   para repartir el ancho.
 - **Cuatro temas:** Tokyo Night (default), Catppuccin Mocha, Dracula y Gruvbox
-  Dark, aplicados a chrome, estados y avisos.
+  Dark. Cada tema define canvas, header, selección, divisor, modal, foreground,
+  muted, accent, verde y rojo, así que chrome, paneles, estados y avisos cambian
+  juntos.
+- **Avisos flotantes:** los errores y confirmaciones aparecen como toast en la
+  esquina inferior derecha, sin desplazar el layout.
 - **Configuración JSON:** tema, ancho de la tabla, detalle minimizado y
   overrides de teclas, con `--print-config` e `--init-config`.
 - **Refresco de 1 s:** ticker permanente con una sola lectura en vuelo; una
@@ -385,14 +393,16 @@ Sobre el bloque `keys`:
 
 | Acción | Cómo |
 | :--- | :--- |
-| Mover el borde | Arrastrar el borde compartido con el ratón; al soltar se guarda el ancho |
+| Mover el borde | Arrastrar el divisor de una celda con el ratón; al soltar se guarda el ancho |
 | Mover el borde sin ratón | `shift+left` / `shift+right`, dos celdas por pulsación |
 | Minimizar el detalle | `f2` o el botón `[>]` de la fila de pestañas; se guarda el estado |
 | Mostrar el detalle | `f2` o el botón `[<]` |
 
-El ancho de la tabla se acota para que el detalle conserve 24 celdas y la tabla
-40. Con el detalle minimizado la tabla ocupa todo el ancho y el foco vuelve a
-ella. El layout solo se persiste si hay una ruta de configuración resoluble.
+Cada panel tiene su propia cabecera y footer; la tabla y el detalle se separan
+con una celda en blanco, el divisor y otra celda en blanco. El ancho de la tabla
+se acota para que el detalle conserve 24 celdas de contenido y la tabla 40. Con
+el detalle minimizado la tabla ocupa todo el ancho y el foco vuelve a ella. El
+layout solo se persiste si hay una ruta de configuración resoluble.
 
 ### Archivo base
 

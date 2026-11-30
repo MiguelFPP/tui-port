@@ -7,6 +7,14 @@ proyecto usa [Versionado Semántico](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Rediseño visual Tokyo Night: chrome de tres filas (title bar, pestañas
+  numeradas y status bar), paneles planos sin marcos separados por un divisor
+  de una celda, selección de fila completa con marcador `▏`, toast flotante
+  abajo-derecha y paleta semántica completa en los cuatro temas. Sin cambios de
+  comportamiento ni de atajos.
+
 ## [0.1.1] - 2026-11-20
 
 Release de seguridad. Corrige la inyección de secuencias de control desde
